@@ -1,317 +1,184 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import PageShell, { NoteCard } from "../components/PageShell.jsx";
 import {
+  Btn,
   ComplexityPill,
   Controls,
+  DataEditor,
   EmptyHint,
   Field,
   Icon,
   Narration,
   OpButton,
   OpGroup,
+  PointerBadge,
   RunButton,
+  Stat,
   inputCls,
 } from "../components/ui.jsx";
-import { useStepper, uid, F } from "../lib/stepper.js";
-
-const CAPACITY = 8;
-const BASE_ADDR = 0x3a00;
-
-const CODE = [
-  "enqueue(value):                  // add at the rear",
-  "  if rear == capacity - 1:       // no space at the end",
-  '      error "queue is full"',
-  "  rear++;  arr[rear] = value",
-  "  if front == -1: front = 0      // first element",
-  "",
-  "dequeue():                       // remove from the front",
-  "  if front == -1 or front > rear:",
-  '      error "queue underflow"',
-  "  removed = arr[front]",
-  "  front++                        // nothing shifts!",
-  "  return removed",
-  "",
-  "mergeQueues(q1, q2):             // Section example",
-  "  while q1 not empty: result.enqueue(q1.dequeue())",
-  "  while q2 not empty: result.enqueue(q2.dequeue())",
-];
-
-const st = (slots, front, rear, message, opts = {}) =>
-  F({ slots: slots.map((s) => (s ? { ...s } : null)), front, rear }, message, opts);
-
-/* -------------------------------- generators ------------------------------- */
-
-function stepsEnqueue(slots, front, rear, v) {
-  const frames = [];
-  if (rear >= CAPACITY - 1) {
-    return [st(slots, front, rear, `rear = ${rear} = capacity - 1 → the queue is full at the rear (front-side slots are wasted — a circular queue fixes this).`, { codeLine: 2, error: true })];
-  }
-  frames.push(st(slots, front, rear, `enqueue(${v}) — new elements always enter at the rear.`, { codeLine: 0 }));
-  frames.push(st(slots, front, rear, `Increment rear → ${rear + 1}.`, { pointers: { rearAt: rear + 1 }, codeLine: 3 }));
-  const cell = { key: uid(), value: v };
-  const next = [...slots.map((s) => (s ? { ...s } : null))];
-  next[rear + 1] = cell;
-  const newFront = front === -1 ? 0 : front;
-  frames.push(
-    st(next, newFront, rear + 1, `arr[${rear + 1}] = ${v}${front === -1 ? ", and front becomes 0 — the first element arrived." : "."}`, {
-      highlights: { [cell.key]: "target" },
-      pointers: { rearAt: rear + 1, frontAt: newFront },
-      codeLine: 3,
-    })
-  );
-  frames.push(st(next, newFront, rear + 1, `Enqueue is O(1).`));
-  return frames;
-}
-
-function stepsDequeue(slots, front, rear) {
-  const frames = [];
-  if (front === -1 || front > rear) {
-    return [st(slots, front, rear, `front = ${front} → the queue is empty. "Queue underflow".`, { codeLine: 8, error: true })];
-  }
-  const cell = slots[front];
-  frames.push(st(slots, front, rear, `dequeue() — elements leave from the front (FIFO).`, { codeLine: 6 }));
-  frames.push(st(slots, front, rear, `Read arr[${front}] = ${cell.value} — the element that has waited the longest.`, {
-    highlights: { [cell.key]: "warn" },
-    pointers: { frontAt: front, rearAt: rear },
-    codeLine: 9,
-  }));
-  const next = [...slots.map((s) => (s ? { ...s } : null))];
-  next[front] = { key: cell.key, value: cell.value, consumed: true };
-  frames.push(st(next, front + 1, rear, `front++ → ${front + 1}. Notice: nothing shifts — the slot is simply abandoned.`, {
-    pointers: { frontAt: front + 1, rearAt: rear },
-    aux: { popped: cell.value },
-    codeLine: 10,
-  }));
-  frames.push(st(next, front + 1, rear, `Dequeue is O(1) — that is the whole point of using front/rear indices instead of shifting.`));
-  return frames;
-}
-
-function stepsDisplay(slots, front, rear) {
-  const frames = [];
-  if (front === -1 || front > rear) {
-    return [st(slots, front, rear, `The queue is empty.`, { error: true })];
-  }
-  frames.push(st(slots, front, rear, `Display — walk from front to rear.`, { aux: { out: [] } }));
-  const out = [];
-  for (let i = front; i <= rear; i++) {
-    out.push(slots[i].value);
-    frames.push(st(slots, front, rear, `arr[${i}] = ${slots[i].value}`, {
-      highlights: { [slots[i].key]: "active" },
-      pointers: { frontAt: front, rearAt: rear, walk: i },
-      aux: { out: [...out] },
-    }));
-  }
-  frames.push(st(slots, front, rear, `Front → rear: ${out.join(" · ")}`, { aux: { out } }));
-  return frames;
-}
-
-function stepsMerge(slots, front, rear) {
-  const frames = [];
-  if (front === -1 || front > rear) {
-    return [st(slots, front, rear, `queue1 is empty — nothing to merge.`, { error: true })];
-  }
-  const q1 = [];
-  for (let i = front; i <= rear; i++) q1.push(slots[i].value);
-  const q2 = [11, 6];
-  frames.push(
-    st(slots, front, rear, `MergeQueues(queue1, queue2) — dequeue every element of queue1, then queue2, enqueuing into a result queue.`, {
-      aux: { merging: true, q2, result: [] },
-    })
-  );
-  const result = [];
-  let f = front;
-  for (let i = 0; i < q1.length; i++) {
-    result.push(q1[i]);
-    frames.push(st(slots, f, rear, `queue1.dequeue() → ${q1[i]} — enqueue it into the result.`, {
-      highlights: { [slots[f].key]: "active" },
-      pointers: { frontAt: f, rearAt: rear },
-      aux: { merging: true, q2, result: [...result] },
-    }));
-    f++;
-  }
-  for (const x of q2) {
-    result.push(x);
-    frames.push(st(slots, f, rear, `queue2.dequeue() → ${x} — appended after queue1's elements.`, {
-      aux: { merging: true, q2, result: [...result] },
-    }));
-  }
-  frames.push(st(slots, f, rear, `Merged queue: ${result.join(" · ")}. Each element is moved exactly once → O(n + m).`, {
-    aux: { merging: true, q2, result: [...result] },
-  }));
-  return frames;
-}
-
-/* ----------------------------------- view ---------------------------------- */
-
-function QueueCell({ cell, index, role, tags }) {
-  const consumed = cell?.consumed;
-  return (
-    <div className="relative flex flex-col items-center">
-      <div className="absolute -top-6 flex h-5 items-center gap-1">
-        <AnimatePresence>
-          {tags.map((t) => (
-            <motion.span
-              key={t.label}
-              layoutId={`q-${t.label}`}
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ type: "spring", stiffness: 400, damping: 30 }}
-              className={`rounded px-1.5 font-mono text-[10px] font-bold ${t.cls}`}
-            >
-              {t.label}
-            </motion.span>
-          ))}
-        </AnimatePresence>
-      </div>
-      <motion.div
-        layout
-        initial={{ opacity: 0, x: -70, scale: 0.7 }}
-        animate={{ opacity: consumed ? 0.28 : role === "danger" ? 0.3 : 1, x: 0, scale: 1 }}
-        exit={{ opacity: 0, x: -80, scale: 0.6, transition: { duration: 0.28 } }}
-        transition={{ type: "spring", stiffness: 380, damping: 26 }}
-        className={`flex h-14 w-14 items-center justify-center rounded-lg border font-mono text-sm font-bold ${
-          !cell
-            ? "border-dashed border-slate-600/40 bg-ink-900/30 text-slate-700"
-            : consumed
-            ? "border-slate-700/40 bg-ink-950/40 text-slate-600 line-through"
-            : "border-slate-500/40 bg-ink-800/80 text-white"
-        }`}
-      >
-        <motion.span
-          animate={
-            role && !consumed
-              ? {
-                  boxShadow:
-                    role === "target"
-                      ? "0 0 0 2px rgba(52,211,153,0.9), 0 0 20px rgba(52,211,153,0.5)"
-                      : role === "danger"
-                      ? "0 0 0 2px rgba(248,113,113,0.9), 0 0 20px rgba(248,113,113,0.5)"
-                      : role === "warn"
-                      ? "0 0 0 2px rgba(251,191,36,0.9), 0 0 20px rgba(251,191,36,0.45)"
-                      : "0 0 0 2px rgba(129,140,248,0.9), 0 0 20px rgba(99,102,241,0.5)",
-                }
-              : { boxShadow: "0 0 0 0px rgba(0,0,0,0)" }
-          }
-          className="absolute inset-0 rounded-lg"
-        />
-        {cell ? cell.value : "·"}
-      </motion.div>
-      <span className="mt-1.5 font-mono text-[10px] text-slate-500">{index}</span>
-      <span className="font-mono text-[8.5px] text-slate-700">{cell && !consumed ? "0x" + (BASE_ADDR + index * 4).toString(16).toUpperCase() : "—"}</span>
-    </div>
-  );
-}
+import { useStepper } from "../lib/stepper.js";
+import { commitState } from "../lib/frames.js";
+import { parseInteger, parseIntegerList } from "../lib/parse.js";
+import {
+  QUEUE_BASE_ADDRESS,
+  QUEUE_CAPACITY,
+  QUEUE_CODE,
+  QUEUE_ELEMENT_BYTES,
+  createQueue,
+  dequeue,
+  display,
+  enqueue,
+  mergeQueues,
+} from "../lib/dsa/queue.js";
 
 const OPS = [
-  ["enqueue", "Enqueue", "arrowIn", "brand"],
-  ["dequeue", "Dequeue", "arrowOut", "rose"],
-  ["display", "Display", "eye", "mint"],
-  ["merge", "Merge Queues", "merge", "amber"],
+  ["enqueue", "Enqueue", "arrowIn"],
+  ["dequeue", "Dequeue", "arrowOut"],
+  ["display", "Display", "eye"],
+  ["merge", "Merge Queues", "merge"],
 ];
 
-function initSlots() {
-  const arr = Array(CAPACITY).fill(null);
-  [1, 2, 3].forEach((v, i) => (arr[i] = { key: uid(), value: v }));
-  return arr;
-}
+const INIT_VALUES = [1, 2, 3];
 
-export default function QueuePage() {
+export default function QueuePage({ go }) {
   const stepper = useStepper();
-  const [slots, setSlots] = useState(initSlots);
-  const [front, setFront] = useState(0);
-  const [rear, setRear] = useState(2);
+  const [{ slots, front, rear }, setData] = useState(() => createQueue(INIT_VALUES));
+  const [draft, setDraft] = useState(INIT_VALUES.join(", "));
+  const [other, setOther] = useState("11, 6");
   const [op, setOp] = useState("enqueue");
   const [value, setValue] = useState("5");
+  const [formError, setFormError] = useState(null);
 
   const frame = stepper.frame;
   const view = frame?.state ?? { slots, front, rear };
-  const hl = frame?.highlights ?? {};
-  const ptr = frame?.pointers ?? {};
+  const highlights = frame?.highlights ?? {};
+  const pointers = frame?.pointers ?? {};
   const aux = frame?.aux ?? {};
 
-  const run = () => {
-    const v = Number.isNaN(parseInt(value, 10)) ? 0 : parseInt(value, 10);
-    let frames, commit;
-    if (op === "enqueue") {
-      frames = stepsEnqueue(view.slots, view.front, view.rear, v);
-      if (!frames[frames.length - 1].error) {
-        const next = [...view.slots.map((s) => (s ? { ...s } : null))];
-        next[view.rear + 1] = { key: uid(), value: v };
-        commit = [next, view.front === -1 ? 0 : view.front, view.rear + 1];
-      }
-    } else if (op === "dequeue") {
-      frames = stepsDequeue(view.slots, view.front, view.rear);
-      if (!frames[frames.length - 1].error) {
-        const next = [...view.slots.map((s) => (s ? { ...s } : null))];
-        next[view.front] = { ...next[view.front], consumed: true };
-        commit = [next, view.front + 1, view.rear];
-      }
-    } else if (op === "display") {
-      frames = stepsDisplay(view.slots, view.front, view.rear);
-    } else if (op === "merge") {
-      frames = stepsMerge(view.slots, view.front, view.rear);
+  const onApplyDraft = () => {
+    const parsed = parseIntegerList(draft, { maxItems: QUEUE_CAPACITY });
+    if (!parsed.ok) {
+      setFormError(parsed.error);
+      return;
     }
-    if (commit) {
-      setSlots(commit[0]);
-      setFront(commit[1]);
-      setRear(commit[2]);
-    }
-    stepper.run(frames, true);
+    setData(createQueue(parsed.values));
+    setDraft(parsed.values.join(", "));
+    stepper.clear();
+    setFormError(null);
   };
 
-  const frontAt = ptr.frontAt !== undefined ? ptr.frontAt : view.front;
-  const rearAt = ptr.rearAt !== undefined ? ptr.rearAt : view.rear;
+  const run = () => {
+    setFormError(null);
+    let frames;
+
+    if (op === "enqueue") {
+      const parsed = parseInteger(value, { label: "Value" });
+      if (!parsed.ok) {
+        setFormError(parsed.error);
+        return;
+      }
+      frames = enqueue(slots, front, rear, parsed.value);
+    } else if (op === "dequeue") {
+      frames = dequeue(slots, front, rear);
+    } else if (op === "display") {
+      frames = display(slots, front, rear);
+    } else {
+      const parsedOther = parseIntegerList(other, { maxItems: QUEUE_CAPACITY });
+      if (!parsedOther.ok) {
+        setFormError(parsedOther.error);
+        return;
+      }
+      frames = mergeQueues(slots, front, rear, parsedOther.values);
+    }
+
+    const committed = commitState(frames);
+    if (committed) setData(committed);
+    stepper.run(frames);
+  };
+
+  const frontAt = pointers.frontAt ?? view.front;
+  const rearAt = pointers.rearAt ?? view.rear;
   const isEmpty = view.front === -1 || view.front > view.rear;
+  const size = isEmpty ? 0 : view.rear - view.front + 1;
 
   return (
     <PageShell
+      topic="queue"
       icon={<QueueIcon />}
       title="Queue"
-      description={
-        "FIFO — First In, First Out (Queue section). People queue for a bus: the first to arrive is the first to board. Enqueue enters at the rear, dequeue leaves from the front, and neither ever shifts the other elements."
-      }
+      description="FIFO — First In, First Out. Enqueue enters at the rear, dequeue leaves from the front, and neither ever shifts the other elements. This linear implementation is O(1) — but it wastes the slots left behind."
       chips={
         <>
           <ComplexityPill label="O(1)" />
-          <span className="text-xs text-slate-500">enqueue · dequeue</span>
+          <span className="text-[11px] text-slate-500">enqueue · dequeue</span>
+          <span className="text-slate-700">·</span>
+          <ComplexityPill label="O(n)" />
+          <span className="text-[11px] text-slate-500">search</span>
         </>
       }
-      codeTitle="Queue — array implementation (Section 5)"
-      code={CODE}
+      codeTitle="queue.js — linear array queue"
+      code={QUEUE_CODE}
       activeLine={frame?.codeLine ?? -1}
       notes={
         <>
-          <NoteCard title="front & rear">
-            The section tracks indices: initially front = rear = -1. After the first enqueue both become 0, and each
-            dequeue just advances front — try dequeuing twice and watch the abandoned slots.
+          <NoteCard title="front & rear" icon={<Icon name="pointer" size={12} />}>
+            Initially front = rear = -1. The first enqueue sets both to 0; every dequeue only advances front. Watch the
+            abandoned slots behind the front pointer.
           </NoteCard>
-          <NoteCard title="Why circular queues exist">
-            When rear hits the end, enqueue fails even if the front slots are free. A circular queue wraps rear back to
-            index 0 to reuse that space.
+          <NoteCard title="Why circular queues exist" icon={<Icon name="reverse" size={12} />}>
+            When rear hits the last index, enqueue fails even though the front-side slots are free.
+            <Btn size="sm" tone="brand" className="mt-2" icon="arrowRight" onClick={() => go("circular")}>
+              Open Circular Queue
+            </Btn>
           </NoteCard>
         </>
       }
     >
       <div className="glass rounded-2xl p-4 sm:p-5">
         <OpGroup>
-          {OPS.map(([id, label, icon, tone]) => (
-            <OpButton key={id} groupId="queue-ops" active={op === id} tone={tone} icon={icon} onClick={() => setOp(id)}>
+          {OPS.map(([id, label, icon]) => (
+            <OpButton key={id} groupId="queue-ops" active={op === id} icon={icon} onClick={() => setOp(id)}>
               {label}
             </OpButton>
           ))}
         </OpGroup>
-        <div className="mt-4 flex flex-wrap items-end gap-4">
+
+        <div className="mt-4 flex flex-wrap items-end gap-3">
           {op === "enqueue" && (
             <Field label="Value">
-              <input className={inputCls} type="number" value={value} onChange={(e) => setValue(e.target.value)} />
+              <input className={inputCls} type="number" value={value} onChange={(event) => setValue(event.target.value)} />
             </Field>
           )}
-          <RunButton onClick={run} label={`Run “${OPS.find((o) => o[0] === op)[1]}”`} gradient="from-amber-300 to-orange-500" glow="rgba(251,191,36,0.7)" dark />
-          <span className="ml-auto font-mono text-xs text-slate-500">
-            front = {view.front} · rear = {view.rear} · size = {isEmpty ? 0 : view.rear - view.front + 1}
-          </span>
+          {op === "merge" && (
+            <Field label="Queue 2 (front → rear)">
+              <input className={`${inputCls} w-32`} value={other} onChange={(event) => setOther(event.target.value)} />
+            </Field>
+          )}
+          <RunButton
+            onClick={run}
+            label={`Run ${OPS.find(([id]) => id === op)[1]}`}
+            gradient="from-amber-300 to-orange-500"
+            glow="rgba(245,158,11,0.45)"
+            dark
+          />
+          <div className="ml-auto flex items-center gap-3 pb-1">
+            <Stat label="front" value={view.front} />
+            <Stat label="rear" value={view.rear} />
+            <Stat label="size" value={size} />
+          </div>
+        </div>
+
+        <div className="mt-4 border-t border-line pt-4">
+          <DataEditor
+            label="Your queue (front → rear)"
+            value={draft}
+            onChange={setDraft}
+            onApply={onApplyDraft}
+            applyLabel="Load"
+            hint={`up to ${QUEUE_CAPACITY} whole numbers`}
+            inputClass="w-56"
+          />
         </div>
       </div>
 
@@ -320,59 +187,94 @@ export default function QueuePage() {
           <EmptyHint>The queue is empty (front &gt; rear) — enqueue something.</EmptyHint>
         ) : (
           <>
-            {/* entry / exit hints */}
-            <div className="mb-1 flex justify-between font-mono text-[10px] tracking-wider text-slate-500 uppercase">
+            <div className="mb-2 flex justify-between font-mono text-[10px] tracking-wider text-slate-500 uppercase">
               <span>← exit (front)</span>
               <span>entry (rear) →</span>
             </div>
-            <div className="overflow-x-auto pb-4 pt-6">
+            <div className="overflow-x-auto pb-3 pt-7">
               <div className="flex min-w-max gap-2 px-1">
-                <AnimatePresence initial={false}>
-                  {view.slots.map((cell, i) => {
-                    const tags = [];
-                    if (i === frontAt) tags.push({ label: "FRONT", cls: "bg-flare-400 text-ink-950" });
-                    if (i === rearAt) tags.push({ label: "REAR", cls: "bg-mint-400 text-ink-950" });
-                    if (ptr.walk === i) tags.push({ label: "i", cls: "bg-brand-500 text-white" });
-                    return <QueueCell key={i} cell={cell} index={i} role={cell ? hl[cell.key] : null} tags={tags} />;
-                  })}
-                </AnimatePresence>
+                {view.slots.map((cell, index) => {
+                  const role = cell ? highlights[cell.key] : null;
+                  const consumed = cell?.consumed;
+                  return (
+                    <div key={index} className="relative flex flex-col items-center">
+                      <div className="absolute -top-6 flex h-5 items-center gap-1">
+                        <AnimatePresence>
+                          {index === frontAt && (
+                            <motion.span layoutId="q-front" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="rounded bg-flare-400 px-1.5 font-mono text-[9.5px] font-bold text-white">
+                              front
+                            </motion.span>
+                          )}
+                          {index === rearAt && (
+                            <motion.span layoutId="q-rear" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="rounded bg-mint-400 px-1.5 font-mono text-[9.5px] font-bold text-ink-950">
+                              rear
+                            </motion.span>
+                          )}
+                          {pointers.walk === index && <PointerBadge tone="brand">i</PointerBadge>}
+                        </AnimatePresence>
+                      </div>
+
+                      <motion.div
+                        layout
+                        initial={{ opacity: 0, scale: 0.7 }}
+                        animate={{ opacity: consumed ? 0.3 : role === "danger" ? 0.4 : 1, scale: 1 }}
+                        transition={{ type: "spring", stiffness: 380, damping: 28 }}
+                        className={`flex h-14 w-14 items-center justify-center rounded-lg border font-mono text-sm font-bold ${
+                          !cell
+                            ? "border-dashed border-line text-slate-600"
+                            : consumed
+                            ? "border-line bg-ink-950/40 text-slate-600 line-through"
+                            : "border-line bg-ink-800 text-slate-100"
+                        } ${role && !consumed ? `cell-${role}` : ""}`}
+                      >
+                        {cell ? cell.value : "·"}
+                      </motion.div>
+
+                      <span className="mt-1.5 font-mono text-[10px] text-slate-500">{index}</span>
+                      <span className="font-mono text-[8.5px] text-slate-600">
+                        {cell && !consumed ? "0x" + (QUEUE_BASE_ADDRESS + index * QUEUE_ELEMENT_BYTES).toString(16).toUpperCase() : "—"}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </>
         )}
 
         {aux.merging && (
-          <div className="mt-4 space-y-2 border-t border-slate-700/30 pt-4">
-            <p className="font-mono text-[10px] tracking-wider text-slate-500 uppercase">queue2: {aux.q2?.join(" · ")}</p>
-            <div className="flex items-center gap-2">
+          <div className="mt-3 space-y-2 border-t border-line pt-3">
+            <p className="font-mono text-[10px] tracking-wider text-slate-500 uppercase">queue 2: {aux.q2?.join(" · ") || "empty"}</p>
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[10px] tracking-wider text-slate-500 uppercase">result:</span>
-              <div className="flex gap-1.5">
-                <AnimatePresence>
-                  {(aux.result ?? []).map((v, i) => (
-                    <motion.span
-                      key={`${i}-${v}`}
-                      initial={{ opacity: 0, y: 14, scale: 0.6 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-300/40 bg-amber-300/10 font-mono text-sm font-bold text-amber-200"
-                    >
-                      {v}
-                    </motion.span>
-                  ))}
-                </AnimatePresence>
+              <div className="flex flex-wrap gap-1.5">
+                {(aux.result ?? []).map((v, index) => (
+                  <motion.span
+                    key={`${index}-${v}`}
+                    initial={{ opacity: 0, y: 12, scale: 0.7 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-400/40 bg-amber-400/10 font-mono text-sm font-bold text-amber-300"
+                  >
+                    {v}
+                  </motion.span>
+                ))}
                 {(aux.result ?? []).length === 0 && <span className="font-mono text-xs text-slate-600">empty</span>}
               </div>
             </div>
           </div>
         )}
 
-        {aux.popped !== undefined && !aux.merging && (
-          <div className="mt-3 border-t border-slate-700/30 pt-3 font-mono text-xs text-slate-400">
-            dequeued: <span className="text-amber-300">{aux.popped}</span>
-          </div>
-        )}
+        <div className="mt-3 flex min-h-[24px] flex-wrap items-center gap-4 border-t border-line pt-3">
+          {aux.dequeued !== undefined && <Stat label="dequeued" value={aux.dequeued} tone="text-amber-300" />}
+          {aux.enqueued !== undefined && <Stat label="enqueued" value={aux.enqueued} tone="text-mint-300" />}
+          {aux.out ? <Stat label="front → rear" value={aux.out.join(" · ")} tone="text-mint-300" /> : null}
+          <span className="ml-auto font-mono text-[11px] text-slate-500">
+            {isEmpty ? "empty" : `size = ${size} · wasted slots before front = ${view.front}`}
+          </span>
+        </div>
       </div>
 
-      <Narration message={frame?.message} error={frame?.error} done={stepper.atEnd && !frame?.error} />
+      <Narration message={formError ?? frame?.message} error={Boolean(formError) || Boolean(frame?.error)} done={stepper.atEnd && !frame?.error} />
       <Controls stepper={stepper} />
     </PageShell>
   );

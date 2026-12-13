@@ -8,6 +8,16 @@
       content="Interactive data structures visualizer — Arrays, Linked Lists, Stacks & Queues with step-by-step algorithm animations. CSC313 Data Structures project."
     />
     <title>DSA Lab — Data Structures Visualizer</title>
+    <script>
+      // Apply the saved theme before first paint so a light-mode visitor never
+      // sees a dark flash (and vice versa).
+      try {
+        var saved = localStorage.getItem("dsa-lab-theme");
+        document.documentElement.dataset.theme = saved === "light" ? "light" : "dark";
+      } catch (error) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

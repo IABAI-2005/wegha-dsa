@@ -1,123 +1,83 @@
 import { motion } from "framer-motion";
-import { ease } from "../components/ui.jsx";
+import { ComplexityPill, Icon, ease } from "../components/ui.jsx";
 
-const HERO_CARDS = [
+const STRUCTURES = [
   {
     id: "array",
     title: "Array",
     desc: "Contiguous memory · insert · delete · search · sort · merge",
+    icon: "grid",
     accent: "from-sky-400 to-indigo-500",
-    icon: (
-      <div className="flex gap-1">
-        {[5, 12, 8].map((v, i) => (
-          <motion.span
-            key={i}
-            animate={{ y: [0, -5, 0] }}
-            transition={{ duration: 2, repeat: Infinity, delay: i * 0.25 }}
-            className="flex h-8 w-8 items-center justify-center rounded-md bg-white/10 font-mono text-xs text-white"
-          >
-            {v}
-          </motion.span>
-        ))}
-      </div>
-    ),
+    tag: "O(1) access",
   },
   {
     id: "singly",
     title: "Singly Linked List",
-    desc: "Nodes & pointers · insert first/end/after · delete by value",
+    desc: "Nodes and pointers · insert first/end/after · delete by value",
+    icon: "node",
     accent: "from-brand-400 to-flare-400",
-    icon: (
-      <div className="flex items-center gap-0.5">
-        {[0, 1].map((i) => (
-          <span key={i} className="flex items-center gap-0.5">
-            <span className="flex h-8 w-9 items-center justify-center rounded-md bg-white/10 font-mono text-xs text-white">
-              {10 + i * 10}
-            </span>
-            <motion.span
-              animate={{ opacity: [0.4, 1, 0.4] }}
-              transition={{ duration: 1.6, repeat: Infinity, delay: i * 0.4 }}
-              className="text-white/70"
-            >
-              →
-            </motion.span>
-          </span>
-        ))}
-        <span className="font-mono text-[10px] text-white/50">null</span>
-      </div>
-    ),
+    tag: "O(1) at head",
   },
   {
     id: "doubly",
     title: "Doubly Linked List",
     desc: "prev ⇄ next · insertFirst · append · insert at position",
+    icon: "swap",
     accent: "from-flare-400 to-rose-400",
-    icon: (
-      <div className="flex items-center gap-1 font-mono text-[10px] text-white/70">
-        <span className="flex h-8 w-10 items-center justify-center rounded-md bg-white/10 text-xs text-white">10</span>
-        <span>⇄</span>
-        <span className="flex h-8 w-10 items-center justify-center rounded-md bg-white/10 text-xs text-white">20</span>
-      </div>
-    ),
+    tag: "O(1) at head",
   },
   {
     id: "stack",
     title: "Stack",
-    desc: "LIFO · push · pop · peek · overflow & underflow",
+    desc: "LIFO · push · pop · peek · overflow and underflow",
+    icon: "layers",
     accent: "from-mint-300 to-emerald-500",
-    icon: (
-      <div className="flex flex-col-reverse gap-0.5">
-        {[0, 1, 2].map((i) => (
-          <motion.span
-            key={i}
-            animate={{ y: [0, -3, 0] }}
-            transition={{ duration: 1.8, repeat: Infinity, delay: (2 - i) * 0.3 }}
-            className="flex h-4 w-12 items-center justify-center rounded-sm bg-white/10 font-mono text-[9px] text-white"
-          >
-            {["3", "7", "9"][i]}
-          </motion.span>
-        ))}
-      </div>
-    ),
+    tag: "O(1) push/pop",
   },
   {
     id: "queue",
     title: "Queue",
-    desc: "FIFO · enqueue · dequeue · front & rear · merge queues",
+    desc: "FIFO · enqueue · dequeue · front and rear · merge queues",
+    icon: "arrowIn",
     accent: "from-amber-300 to-orange-500",
-    icon: (
-      <div className="flex gap-1">
-        {["A", "B", "C"].map((v, i) => (
-          <motion.span
-            key={v}
-            animate={{ x: [0, 3, 0] }}
-            transition={{ duration: 1.8, repeat: Infinity, delay: i * 0.3 }}
-            className="flex h-8 w-8 items-center justify-center rounded-md bg-white/10 font-mono text-xs text-white"
-          >
-            {v}
-          </motion.span>
-        ))}
-      </div>
-    ),
+    tag: "O(1) enqueue/dequeue",
+  },
+  {
+    id: "circular",
+    title: "Circular Queue",
+    desc: "Ring buffer · wrap-around · no wasted slots",
+    icon: "reverse",
+    accent: "from-cyan-400 to-brand-500",
+    tag: "O(1) ring",
   },
   {
     id: "algorithms",
     title: "Algorithms",
-    desc: "Bubble sort · linear & binary search · reverse with a stack",
-    accent: "from-cyan-400 to-brand-500",
-    icon: (
-      <div className="flex items-end gap-1">
-        {[10, 22, 16, 28].map((h, i) => (
-          <motion.span
-            key={i}
-            animate={{ scaleY: [1, 1.15, 1] }}
-            transition={{ duration: 1.6, repeat: Infinity, delay: i * 0.2 }}
-            style={{ height: h }}
-            className="w-2.5 origin-bottom rounded-sm bg-white/20"
-          />
-        ))}
-      </div>
-    ),
+    desc: "Bubble sort · linear search · binary search",
+    icon: "sort",
+    accent: "from-indigo-400 to-violet-500",
+    tag: "O(n²) → O(log n)",
+  },
+];
+
+const PRACTICE = [
+  {
+    id: "real-world",
+    title: "Real-World Applications",
+    desc: "An ML dataset manager, a music playlist, a function-call stack and a CPU scheduler — all built on the same structures.",
+    icon: "cpu",
+  },
+  {
+    id: "compare",
+    title: "Comparison Lab",
+    desc: "Run two implementations side by side and compare real operation counts, not hand-waved complexity claims.",
+    icon: "compare",
+  },
+  {
+    id: "quiz",
+    title: "Quiz Mode",
+    desc: "Beginner to advanced questions with instant explanations for every answer.",
+    icon: "quiz",
   },
 ];
 
@@ -125,27 +85,25 @@ const BIG_O = [
   { name: "O(1)", label: "Constant", note: "Array access by index · push/pop on a stack", tone: "bg-mint-400" },
   { name: "O(log n)", label: "Logarithmic", note: "Binary search — the input is halved every step", tone: "bg-brand-400" },
   { name: "O(n)", label: "Linear", note: "Traversing a linked list · linear search", tone: "bg-amber-300" },
-  { name: "O(n log n)", label: "Linearithmic", note: "Merge sort, quick sort", tone: "bg-flare-400" },
-  { name: "O(n\u00B2)", label: "Quadratic", note: "Bubble sort — nested loops over the input", tone: "bg-rose-400" },
+  { name: "O(n log n)", label: "Linearithmic", note: "Merge sort · quick sort", tone: "bg-flare-400" },
+  { name: "O(n²)", label: "Quadratic", note: "Bubble sort — nested loops over the input", tone: "bg-rose-400" },
 ];
 
 export default function Home({ go }) {
   return (
     <div className="flex flex-col gap-14">
-      {/* ambient drifting blobs */}
       <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[560px] overflow-hidden">
         <div className="blob absolute -top-20 left-[8%] h-72 w-72 rounded-full bg-brand-500/20" />
         <div className="blob absolute top-24 right-[12%] h-64 w-64 rounded-full bg-flare-400/15" style={{ animationDelay: "-5s" }} />
         <div className="blob absolute top-64 left-[45%] h-56 w-56 rounded-full bg-mint-300/10" style={{ animationDelay: "-9s" }} />
       </div>
 
-      {/* hero */}
-      <section className="relative overflow-hidden pt-6 text-center sm:pt-12">
+      <section className="relative overflow-hidden pt-4 text-center sm:pt-10">
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.6, ease }}
-          className="mx-auto mb-5 inline-flex items-center gap-2 rounded-full border border-brand-400/30 bg-brand-500/10 px-4 py-1.5 font-mono text-xs text-brand-300"
+          className="mx-auto mb-5 inline-flex items-center gap-2 rounded-full border border-brand-400/30 bg-brand-500/10 px-4 py-1.5 font-mono text-[11px] text-brand-300"
         >
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-400" />
           CSC313 · Data Structures — interactive edition
@@ -155,10 +113,10 @@ export default function Home({ go }) {
           initial={{ opacity: 0, y: 22 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.65, ease, delay: 0.08 }}
-          className="mx-auto max-w-3xl text-4xl font-extrabold tracking-tight text-white sm:text-6xl"
+          className="mx-auto max-w-3xl text-4xl font-extrabold tracking-tight text-fg sm:text-6xl"
         >
           See how data structures{" "}
-          <span className="bg-gradient-to-r from-brand-300 via-flare-300 to-mint-300 bg-clip-text text-transparent">
+          <span className="bg-gradient-to-r from-brand-400 via-flare-400 to-mint-400 bg-clip-text text-transparent">
             actually think
           </span>
         </motion.h1>
@@ -167,12 +125,11 @@ export default function Home({ go }) {
           initial={{ opacity: 0, y: 22 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.65, ease, delay: 0.16 }}
-          className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-400 sm:text-lg"
+          className="mx-auto mt-5 max-w-2xl text-[15px] leading-relaxed text-slate-400 sm:text-base"
         >
-          Every algorithm from the course — arrays, linked lists, stacks and queues — running live in your browser.
-          Choose an operation like <span className="font-mono text-slate-300">delete</span> or{" "}
-          <span className="font-mono text-slate-300">insert</span>, press play, and watch each pointer move with a
-          step-by-step explanation.
+          Every structure from the course, implemented from the lecture algorithms and running live in your browser.
+          Enter your own data, press Run, and watch each pointer move — with a narration line and the matching
+          pseudocode highlighted at every step.
         </motion.p>
 
         <motion.div
@@ -182,115 +139,146 @@ export default function Home({ go }) {
           className="mt-8 flex flex-wrap items-center justify-center gap-3"
         >
           <button
-            onClick={() => go("singly")}
-            className="rounded-xl bg-gradient-to-r from-brand-500 to-brand-600 px-6 py-3 text-sm font-semibold text-white shadow-[0_10px_30px_-8px_rgba(99,102,241,0.7)] transition hover:brightness-110 active:scale-95"
+            onClick={() => go("array")}
+            className="rounded-xl bg-gradient-to-r from-brand-500 to-brand-600 px-6 py-3 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(79,70,229,0.7)] transition hover:brightness-110 active:scale-95"
           >
-            Start with Linked Lists →
+            Start with arrays
           </button>
           <button
-            onClick={() => go("algorithms")}
-            className="rounded-xl border border-slate-600/60 bg-ink-800/60 px-6 py-3 text-sm font-semibold text-slate-200 transition hover:border-brand-400/60 hover:text-brand-300 active:scale-95"
+            onClick={() => go("real-world")}
+            className="rounded-xl border border-line bg-ink-800/60 px-6 py-3 text-sm font-semibold text-slate-200 transition hover:border-brand-400/60 hover:text-brand-300 active:scale-95"
           >
-            Explore algorithms
+            Try a real-world app
+          </button>
+          <button
+            onClick={() => go("quiz")}
+            className="rounded-xl border border-line px-6 py-3 text-sm font-semibold text-slate-300 transition hover:border-brand-400/60 hover:text-brand-300 active:scale-95"
+          >
+            Test yourself
           </button>
         </motion.div>
+
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-mono text-[10.5px] text-slate-500">
+          <span>7 visualizers</span>
+          <span className="text-slate-700">·</span>
+          <span>4 real-world simulators</span>
+          <span className="text-slate-700">·</span>
+          <span>custom input on every page</span>
+        </div>
       </section>
 
-      {/* cards */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {HERO_CARDS.map((c, i) => (
-          <motion.button
-            key={c.id}
-            initial={{ opacity: 0, y: 26 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-40px" }}
-            transition={{ duration: 0.5, ease, delay: i * 0.06 }}
-            whileHover={{
-              y: -8,
-              rotateX: 5,
-              rotateY: -5,
-              scale: 1.02,
-              transition: { type: "spring", stiffness: 300, damping: 20 },
-            }}
-            style={{ transformPerspective: 900 }}
-            onClick={() => go(c.id)}
-            className="glass group relative overflow-hidden rounded-2xl p-6 text-left"
-          >
-            <div
-              className={`absolute -top-16 -right-16 h-40 w-40 rounded-full bg-gradient-to-br ${c.accent} opacity-[0.13] blur-2xl transition-opacity duration-300 group-hover:opacity-40 group-hover:scale-125`}
-            />
-            <motion.div
-              className="mb-4 flex h-12 items-center"
-              whileHover={{ scale: 1.1 }}
-              transition={{ type: "spring", stiffness: 350, damping: 15 }}
-            >
-              {c.icon}
-            </motion.div>
-            <h3 className="text-lg font-bold text-white transition-colors group-hover:text-brand-200">{c.title}</h3>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-slate-400">{c.desc}</p>
-            <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-brand-300 opacity-0 transition-all duration-300 group-hover:gap-2.5 group-hover:opacity-100">
-              Open visualizer
-              <motion.span animate={{ x: [0, 4, 0] }} transition={{ duration: 1, repeat: Infinity }}>→</motion.span>
-            </span>
-          </motion.button>
-        ))}
-      </section>
-
-      {/* big-O section */}
       <section>
-        <div className="mb-6 text-center">
-          <h2 className="text-2xl font-bold text-white sm:text-3xl">Time complexity, at a glance</h2>
-          <p className="mx-auto mt-2 max-w-xl text-sm text-slate-400">
-            From Lecture 4 — Big-O focuses on the worst case: how the running time grows as the input scales up.
+        <div className="mb-4 flex items-end justify-between gap-3">
+          <div>
+            <p className="font-mono text-[10px] tracking-[0.16em] text-brand-400 uppercase">Learn</p>
+            <h2 className="text-xl font-bold tracking-tight text-fg">The structures</h2>
+          </div>
+          <button onClick={() => go("data-structures")} className="text-[12px] font-medium text-brand-300 hover:underline">
+            Compare them all →
+          </button>
+        </div>
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          {STRUCTURES.map((structure, index) => (
+            <motion.button
+              key={structure.id}
+              initial={{ opacity: 0, y: 22 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-40px" }}
+              transition={{ duration: 0.45, ease, delay: index * 0.05 }}
+              whileHover={{ y: -6, transition: { type: "spring", stiffness: 300, damping: 22 } }}
+              onClick={() => go(structure.id)}
+              className="glass group relative overflow-hidden rounded-2xl p-5 text-left"
+            >
+              <div
+                className={`absolute -top-14 -right-14 h-36 w-36 rounded-full bg-gradient-to-br ${structure.accent} opacity-[0.12] blur-2xl transition-all duration-300 group-hover:scale-125 group-hover:opacity-30`}
+              />
+              <div className="mb-3.5 flex items-center justify-between">
+                <span className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${structure.accent} text-white shadow-sm`}>
+                  <Icon name={structure.icon} size={19} />
+                </span>
+                <span className="rounded-full border border-line px-2 py-0.5 font-mono text-[10px] text-slate-500">{structure.tag}</span>
+              </div>
+              <h3 className="text-[15px] font-bold text-fg transition-colors group-hover:text-brand-300">{structure.title}</h3>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-slate-400">{structure.desc}</p>
+              <span className="mt-3 inline-flex items-center gap-1 text-[11.5px] font-semibold text-brand-300">
+                Open
+                <Icon name="arrowRight" size={12} className="transition-transform group-hover:translate-x-1" />
+              </span>
+            </motion.button>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <div className="mb-4">
+          <p className="font-mono text-[10px] tracking-[0.16em] text-flare-300 uppercase">Practice</p>
+          <h2 className="text-xl font-bold tracking-tight text-fg">Apply what you learned</h2>
+        </div>
+        <div className="grid gap-3.5 sm:grid-cols-3">
+          {PRACTICE.map((item, index) => (
+            <motion.button
+              key={item.id}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.45, ease, delay: index * 0.07 }}
+              whileHover={{ y: -5 }}
+              onClick={() => go(item.id)}
+              className="glass-soft group rounded-2xl p-5 text-left transition hover:border-brand-400/40"
+            >
+              <span className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-raised text-brand-300">
+                <Icon name={item.icon} size={17} />
+              </span>
+              <h3 className="text-[14px] font-bold text-fg">{item.title}</h3>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-slate-400">{item.desc}</p>
+            </motion.button>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <div className="mb-5 text-center">
+          <h2 className="text-xl font-bold text-fg sm:text-2xl">Time complexity, at a glance</h2>
+          <p className="mx-auto mt-2 max-w-xl text-[13px] text-slate-400">
+            Big-O describes the worst case: how the running time grows as the input scales up.
           </p>
         </div>
         <div className="glass overflow-hidden rounded-2xl">
-          {BIG_O.map((row, i) => (
+          {BIG_O.map((row, index) => (
             <motion.div
               key={row.name}
-              initial={{ opacity: 0, x: -24 }}
+              initial={{ opacity: 0, x: -20 }}
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
-              transition={{ duration: 0.45, ease, delay: i * 0.07 }}
-              className="flex items-center gap-4 border-b border-slate-700/30 px-5 py-4 last:border-0 sm:gap-6 sm:px-7"
+              transition={{ duration: 0.4, ease, delay: index * 0.06 }}
+              className="flex items-center gap-4 border-b border-line px-5 py-3.5 last:border-0 sm:gap-6 sm:px-6"
             >
-              <span className={`h-8 w-1.5 shrink-0 rounded-full ${row.tone}`} />
-              <span className="w-24 shrink-0 font-mono text-sm font-bold text-white sm:w-28">{row.name}</span>
-              <span className="hidden w-28 shrink-0 text-xs font-semibold tracking-wide text-slate-400 uppercase sm:block">
-                {row.label}
-              </span>
-              <span className="text-xs text-slate-400 sm:text-sm">{row.note}</span>
-              <motion.div
-                initial={{ scaleX: 0 }}
-                whileInView={{ scaleX: [0.25, 0.6, 0.4, 0.2, 0.12][i] }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.8, ease, delay: 0.3 + i * 0.08 }}
-                style={{ transformOrigin: "left" }}
-                className={`ml-auto hidden h-2.5 rounded-full sm:block ${row.tone} opacity-60`}
-              />
+              <span className={`h-7 w-1.5 shrink-0 rounded-full ${row.tone}`} />
+              <ComplexityPill label={row.name} className="w-24 shrink-0 justify-center" />
+              <span className="hidden w-28 shrink-0 text-[11px] font-semibold tracking-wide text-slate-500 uppercase sm:block">{row.label}</span>
+              <span className="text-[12.5px] text-slate-400">{row.note}</span>
             </motion.div>
           ))}
         </div>
       </section>
 
-      {/* how it works */}
-      <section className="grid gap-4 sm:grid-cols-3">
+      <section className="grid gap-3.5 sm:grid-cols-3">
         {[
-          { n: "01", t: "Pick a structure", d: "Array, singly or doubly linked list, stack, queue — all implemented from the course slides." },
-          { n: "02", t: "Choose an operation", d: "Insert, delete, search, sort… the same operations defined in Lecture 2." },
-          { n: "03", t: "Watch it run", d: "Every pointer move and comparison becomes an animated step with plain-language narration." },
-        ].map((s, i) => (
+          { n: "01", t: "Pick a structure", d: "Array, linked lists, stack, queues — each implemented from the course algorithms." },
+          { n: "02", t: "Enter your own data", d: "Load any values you like, then choose an operation such as insert or delete." },
+          { n: "03", t: "Watch every step", d: "Pointers, shifts and comparisons become animated frames with pseudocode sync." },
+        ].map((step, index) => (
           <motion.div
-            key={s.n}
-            initial={{ opacity: 0, y: 20 }}
+            key={step.n}
+            initial={{ opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            transition={{ duration: 0.5, ease, delay: i * 0.1 }}
-            className="glass-soft rounded-2xl p-6"
+            transition={{ duration: 0.45, ease, delay: index * 0.08 }}
+            className="glass-soft rounded-2xl p-5"
           >
-            <span className="font-mono text-sm font-bold text-brand-400">{s.n}</span>
-            <h3 className="mt-2 font-bold text-white">{s.t}</h3>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-slate-400">{s.d}</p>
+            <span className="font-mono text-[13px] font-bold text-brand-400">{step.n}</span>
+            <h3 className="mt-1.5 text-[14px] font-bold text-fg">{step.t}</h3>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-slate-400">{step.d}</p>
           </motion.div>
         ))}
       </section>

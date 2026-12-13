@@ -1,515 +1,270 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import PageShell, { NoteCard } from "../components/PageShell.jsx";
 import {
   ComplexityPill,
   Controls,
+  DataEditor,
   Field,
   Icon,
   Narration,
   OpButton,
   OpGroup,
   RunButton,
+  Stat,
   inputCls,
-  ease,
 } from "../components/ui.jsx";
-import { useStepper, uid, F } from "../lib/stepper.js";
+import { useStepper } from "../lib/stepper.js";
+import { commitState } from "../lib/frames.js";
+import { parseInteger, parseIntegerList, formatNumberList } from "../lib/parse.js";
+import {
+  ARRAY_BASE_ADDRESS,
+  ARRAY_CAPACITY,
+  ARRAY_CODE,
+  ARRAY_ELEMENT_BYTES,
+  bubbleSort,
+  createArray,
+  deleteAt,
+  insertAt,
+  linearSearch,
+  mergeArrays,
+  statistic,
+  traverse,
+} from "../lib/dsa/array.js";
 
-const CAPACITY = 9;
-const BASE_ADDR = 0x1a40;
-
-const CODE = [
-  "// insert at position p  â€”  shift right first",
-  "for (i = size - 1; i >= p; i--)",
-  "    arr[i+1] = arr[i]        // shift right",
-  "arr[p] = value;              // place new element",
-  "size++",
-  "",
-  "// delete at position p",
-  "removed = arr[p]",
-  "for (i = p; i < size - 1; i++)",
-  "    arr[i] = arr[i+1]        // shift left",
-  "size--",
-];
-
-/* ------------------------------ frame builders ------------------------------ */
-
-function snap(values, size, message, { highlights = {}, pointers = {}, aux = {}, codeLine = -1, error = false } = {}) {
-  return F(
-    { cells: values.map((v) => (v ? { ...v } : null)), size },
-    message,
-    { highlights, pointers, aux, codeLine, error }
-  );
-}
-
-const mk = (n) => ({ key: uid(), value: n });
-
-function stepsInsert(values, size, p, value) {
-  const frames = [];
-  if (p < 0 || p > size) {
-    return [snap(values, size, `Position ${p} is out of bounds â€” valid positions are 0..${size}.`, { error: true })];
-  }
-  if (size >= CAPACITY) {
-    return [
-      snap(values, size, `The array is full (capacity = ${CAPACITY}). An array is static â€” memory is reserved up front, so no more elements fit.`, {
-        error: true,
-      }),
-    ];
-  }
-  frames.push(snap(values, size, `Insert ${value} at index ${p}. Bounds check passes (0..${size}).`, { codeLine: 0 }));
-
-  const work = values.map((v) => (v ? { ...v } : null));
-  for (let i = size - 1; i >= p; i--) {
-    const moving = work[i];
-    work[i + 1] = moving;
-    work[i] = null;
-    frames.push(
-      snap(work, size, `Shift arr[${i}] â†’ arr[${i + 1}] to open a free slot at index ${p}.`, {
-        highlights: { [moving.key]: "active" },
-        pointers: { shiftTo: i + 1 },
-        aux: { shiftedTo: i + 1 },
-        codeLine: 1,
-      })
-    );
-  }
-  const fresh = mk(value);
-  work[p] = fresh;
-  frames.push(
-    snap(work, size + 1, `Place the new element ${value} at index ${p}.`, {
-      highlights: { [fresh.key]: "target" },
-      pointers: { insertAt: p },
-      aux: { inserted: p },
-      codeLine: 3,
-    })
-  );
-  frames.push(
-    snap(work, size + 1, `size becomes ${size + 1}. Insertion costs O(n) â€” every element after p had to move.`, {
-      highlights: { [fresh.key]: "target" },
-      codeLine: 4,
-    })
-  );
-  return frames;
-}
-
-function stepsDelete(values, size, p) {
-  const frames = [];
-  if (p < 0 || p >= size) {
-    return [snap(values, size, `Position ${p} is out of bounds â€” valid positions are 0..${size - 1}.`, { error: true })];
-  }
-  const target = values[p];
-  frames.push(
-    snap(values, size, `Delete the element at index ${p} (value ${target.value}).`, {
-      highlights: { [target.key]: "warn" },
-      pointers: { deleteAt: p },
-      codeLine: 6,
-    })
-  );
-  frames.push(
-    snap(values, size, `Remove ${target.value}. Everything after it must shift left to keep the memory contiguous.`, {
-      highlights: { [target.key]: "danger" },
-      codeLine: 7,
-    })
-  );
-
-  const work = values.map((v) => (v ? { ...v } : null));
-  for (let i = p; i < size - 1; i++) {
-    const moving = work[i + 1];
-    work[i] = moving;
-    work[i + 1] = null;
-    frames.push(
-      snap(work, size, `Shift arr[${i + 1}] â†’ arr[${i}].`, {
-        highlights: { [moving.key]: "active" },
-        pointers: { shiftTo: i },
-        aux: { shiftedTo: i },
-        codeLine: 8,
-      })
-    );
-  }
-  frames.push(snap(work, size - 1, `size becomes ${size - 1}. Deletion costs O(n) for the same reason as insertion.`, { codeLine: 9 }));
-  return frames;
-}
-
-function stepsSearch(values, size, value) {
-  const frames = [];
-  frames.push(snap(values, size, `Linear search â€” scan from index 0 looking for ${value}.`, { codeLine: 0 }));
-  for (let i = 0; i < size; i++) {
-    const c = values[i];
-    const hit = c.value === value;
-    frames.push(
-      snap(
-        values,
-        size,
-        hit
-          ? `arr[${i}] = ${c.value} â€” found it! Succeeded after ${i + 1} comparison${i ? "s" : ""}.`
-          : `arr[${i}] = ${c.value} â‰  ${value} â€” keep scanning.`,
-        {
-          highlights: { [c.key]: hit ? "target" : "active" },
-          pointers: { probe: i },
-          aux: { probe: i },
-          codeLine: 0,
-        }
-      )
-    );
-    if (hit) return frames;
-  }
-  return [
-    ...frames,
-    snap(values, size, `Reached the end without finding ${value} â€” search failed. Worst case O(n).`, { error: true }),
-  ];
-}
-
-function stepsTraverse(values, size) {
-  const frames = [];
-  frames.push(snap(values, size, `Traversal â€” visit every element from index 0 to ${size - 1}.`, { aux: { runningSum: 0 } }));
-  let sum = 0;
-  for (let i = 0; i < size; i++) {
-    sum += values[i].value;
-    frames.push(
-      snap(values, size, `Visiting arr[${i}] = ${values[i].value}. Running total = ${sum}.`, {
-        highlights: { [values[i].key]: "active" },
-        pointers: { probe: i },
-        aux: { runningSum: sum },
-      })
-    );
-  }
-  frames.push(snap(values, size, `Traversal complete â€” visited all ${size} elements, total = ${sum}. O(n).`));
-  return frames;
-}
-
-function stepsStats(values, size, mode) {
-  const frames = [];
-  const label = mode === "max" ? "Maximum" : mode === "min" ? "Minimum" : "Sum";
-  let best = values[0].value;
-  let bestIdx = 0;
-  frames.push(
-    snap(values, size, `${label} â€” assume the first element (${best}) holds the answer, then scan the rest.`, {
-      highlights: { [values[0].key]: "active" },
-      aux: { best, bestIdx: 0 },
-    })
-  );
-  for (let i = 1; i < size; i++) {
-    const v = values[i].value;
-    const better = mode === "max" ? v > best : mode === "min" ? v < best : true;
-    if (better) {
-      best = mode === "sum" ? best + v : v;
-      bestIdx = mode === "sum" ? bestIdx : i;
-    }
-    frames.push(
-      snap(
-        values,
-        size,
-        better
-          ? mode === "sum"
-            ? `Add arr[${i}] = ${v} â†’ running sum = ${best}.`
-            : `arr[${i}] = ${v} is ${mode === "max" ? "greater" : "smaller"} than the current best â†’ new ${label.toLowerCase()} = ${v}.`
-          : `arr[${i}] = ${v} does not beat the current ${label.toLowerCase()} (${best}).`,
-        {
-          highlights: better ? { [values[i].key]: "target" } : { [values[i].key]: "active" },
-          pointers: { probe: i },
-          aux: { best, bestIdx },
-        }
-      )
-    );
-  }
-  frames.push(
-    snap(
-      values,
-      size,
-      `${label} = ${best}${mode !== "sum" ? ` at index ${bestIdx}` : ""}. Single pass, O(n).`,
-      { highlights: mode !== "sum" ? { [values[bestIdx].key]: "target" } : {}, aux: { best, bestIdx } }
-    )
-  );
-  return frames;
-}
-
-function stepsBubble(values, size) {
-  const frames = [];
-  const work = values.map((v) => ({ ...v }));
-  const sorted = new Set();
-  frames.push(
-    snap(work, size, "Bubble sort â€” compare neighbours, swap when out of order; the big values bubble to the end. O(n\u00B2).", {
-      aux: { sorted: [] },
-    })
-  );
-  for (let pass = 0; pass < size - 1; pass++) {
-    let swapped = false;
-    for (let i = 0; i < size - 1 - pass; i++) {
-      const a = work[i].value;
-      const b = work[i + 1].value;
-      frames.push(
-        snap(work, size, `Compare arr[${i}]=${a} with arr[${i + 1}]=${b}.`, {
-          highlights: { [work[i].key]: "active", [work[i + 1].key]: "active" },
-          pointers: { compare: i },
-          aux: { sorted: [...sorted] },
-        })
-      );
-      if (a > b) {
-        [work[i], work[i + 1]] = [work[i + 1], work[i]];
-        swapped = true;
-        frames.push(
-          snap(work, size, `${a} > ${b} â†’ swap them.`, {
-            highlights: { [work[i].key]: "target", [work[i + 1].key]: "target" },
-            pointers: { swap: i },
-            aux: { sorted: [...sorted], swapped: i },
-          })
-        );
-      }
-    }
-    sorted.add(size - 1 - pass);
-    frames.push(
-      snap(work, size, `End of pass ${pass + 1} â€” the largest remaining value bubbled into its final place.`, {
-        aux: { sorted: [...sorted] },
-      })
-    );
-    if (!swapped) {
-      frames.push(
-        snap(work, size, "No swaps in this pass â€” already sorted, exit early.", {
-          aux: { sorted: [...Array(size).keys()] },
-        })
-      );
-      break;
-    }
-  }
-  frames.push(snap(work, size, "Array sorted in ascending order.", { aux: { sorted: [...Array(size).keys()] } }));
-  return frames;
-}
-
-function stepsMerge(values, size) {
-  const second = [7, 1, 9].map(mk);
-  const frames = [];
-  frames.push(
-    snap(values, size, `Merging joins two arrays into one â€” we merge with a second array [7, 1, 9].`, {
-      aux: { merging: true, second },
-    })
-  );
-  const work = Array.from({ length: CAPACITY }, () => null);
-  const all = [...values.slice(0, size).map((v) => ({ ...v })), ...second];
-  all.forEach((cell, idx) => {
-    const copy = { key: uid(), value: cell.value };
-    work[idx] = copy;
-    frames.push(
-      snap(work, idx + 1, `Copy ${cell.value} into the merged array at index ${idx}.`, {
-        highlights: { [copy.key]: "target" },
-        pointers: { mergeWrite: idx },
-        aux: { merging: true, second },
-      })
-    );
-  });
-  frames.push(snap(work, all.length, `Merge complete â€” ${all.length} elements. Two linear scans, O(n + m).`));
-  return frames;
-}
-
-/* ---------------------------------- page ----------------------------------- */
-
-const INIT = [12, 5, 27, 9, 34];
 const OPS = [
-  ["insert", "Insert", "plus", "brand"],
-  ["delete", "Delete", "trash", "rose"],
-  ["search", "Search", "search", "mint"],
-  ["traverse", "Traverse", "eye", "brand"],
-  ["stats", "Max / Min / Sum", "chart", "amber"],
-  ["sort", "Bubble Sort", "sort", "brand"],
-  ["merge", "Merge", "merge", "mint"],
+  ["insert", "Insert", "plus"],
+  ["delete", "Delete", "trash"],
+  ["search", "Search", "search"],
+  ["traverse", "Traverse", "eye"],
+  ["stats", "Max / Min / Sum", "chart"],
+  ["sort", "Bubble Sort", "sort"],
+  ["merge", "Merge", "merge"],
 ];
+
+const INIT_VALUES = [12, 5, 27, 9, 34];
+
+const liveValues = (cells, size) => cells.slice(0, size).map((cell) => cell.value);
 
 export default function ArrayPage() {
   const stepper = useStepper();
-  const [values, setValues] = useState(() => INIT.map(mk));
-  const [size, setSize] = useState(INIT.length);
+  const [{ cells, size }, setData] = useState(() => createArray(INIT_VALUES));
+  const [draft, setDraft] = useState(formatNumberList(INIT_VALUES));
+  const [second, setSecond] = useState("7, 1, 9");
   const [op, setOp] = useState("insert");
   const [value, setValue] = useState("42");
   const [pos, setPos] = useState("2");
   const [stat, setStat] = useState("max");
+  const [formError, setFormError] = useState(null);
 
   const frame = stepper.frame;
-  const view = frame?.state ?? { cells: values, size };
+  const view = frame?.state ?? { cells, size };
   const aux = frame?.aux ?? {};
-  const hl = frame?.highlights ?? {};
-  const ptr = frame?.pointers ?? {};
+  const highlights = frame?.highlights ?? {};
+  const pointers = frame?.pointers ?? {};
 
-  const run = () => {
-    const v = Number.isNaN(parseInt(value, 10)) ? 0 : parseInt(value, 10);
-    const p = Number.isNaN(parseInt(pos, 10)) ? 0 : parseInt(pos, 10);
-    let frames, commit;
-
-    if (op === "insert") {
-      frames = stepsInsert(values, size, p, v);
-      if (!frames[frames.length - 1].error) {
-        const work = values.map((x) => (x ? { ...x } : null));
-        for (let i = size - 1; i >= p; i--) { work[i + 1] = work[i]; work[i] = null; }
-        work[p] = mk(v);
-        commit = [work, size + 1];
-      }
-    } else if (op === "delete") {
-      frames = stepsDelete(values, size, p);
-      if (!frames[frames.length - 1].error) {
-        const work = values.map((x) => (x ? { ...x } : null));
-        for (let i = p; i < size - 1; i++) { work[i] = work[i + 1]; work[i + 1] = null; }
-        commit = [work, size - 1];
-      }
-    } else if (op === "search") {
-      frames = stepsSearch(values, size, v);
-    } else if (op === "traverse") {
-      frames = stepsTraverse(values, size);
-    } else if (op === "stats") {
-      frames = stepsStats(values, size, stat);
-    } else if (op === "sort") {
-      frames = stepsBubble(values, size);
-      commit = [[...values].sort((a, b) => a.value - b.value).map((x) => ({ ...x })), size];
-    } else if (op === "merge") {
-      frames = stepsMerge(values, size);
-      const merged = [...values.slice(0, size).map((x) => ({ ...x })), ...[7, 1, 9].map(mk)];
-      commit = [[...merged, ...Array.from({ length: CAPACITY - merged.length }, () => null)], merged.length];
-    }
-
-    if (commit) {
-      setValues(commit[0]);
-      setSize(commit[1]);
-    }
-    stepper.run(frames, true);
+  const applyData = (list) => {
+    const next = createArray(list);
+    setData(next);
+    setDraft(formatNumberList(list));
+    stepper.clear();
+    setFormError(null);
   };
 
-  const showValueInput = ["insert", "search"].includes(op);
-  const showPosInput = ["insert", "delete"].includes(op);
+  const onApplyDraft = () => {
+    const parsed = parseIntegerList(draft, { maxItems: ARRAY_CAPACITY });
+    if (!parsed.ok) {
+      setFormError(parsed.error);
+      return;
+    }
+    applyData(parsed.values);
+  };
+
+  const run = () => {
+    setFormError(null);
+    let frames;
+
+    if (op === "insert" || op === "search") {
+      const parsedValue = parseInteger(value, { label: "Value" });
+      if (!parsedValue.ok) {
+        setFormError(parsedValue.error);
+        return;
+      }
+      if (op === "insert") {
+        const parsedPosition = parseInteger(pos, { min: 0, max: ARRAY_CAPACITY, label: "Position" });
+        if (!parsedPosition.ok) {
+          setFormError(parsedPosition.error);
+          return;
+        }
+        frames = insertAt(cells, size, parsedPosition.value, parsedValue.value);
+      } else {
+        frames = linearSearch(cells, size, parsedValue.value);
+      }
+    } else if (op === "delete") {
+      const parsedPosition = parseInteger(pos, { min: 0, max: ARRAY_CAPACITY - 1, label: "Position" });
+      if (!parsedPosition.ok) {
+        setFormError(parsedPosition.error);
+        return;
+      }
+      frames = deleteAt(cells, size, parsedPosition.value);
+    } else if (op === "traverse") {
+      frames = traverse(cells, size);
+    } else if (op === "stats") {
+      frames = statistic(cells, size, stat);
+    } else if (op === "sort") {
+      frames = bubbleSort(cells, size);
+    } else {
+      const parsedSecond = parseIntegerList(second, { maxItems: ARRAY_CAPACITY });
+      if (!parsedSecond.ok) {
+        setFormError(parsedSecond.error);
+        return;
+      }
+      frames = mergeArrays(cells, size, parsedSecond.values);
+    }
+
+    const committed = commitState(frames);
+    if (committed) {
+      setData(committed);
+      setDraft(formatNumberList(liveValues(committed.cells, committed.size)));
+    }
+    stepper.run(frames);
+  };
+
+  const showValueInput = op === "insert" || op === "search";
+  const showPositionInput = op === "insert" || op === "delete";
 
   return (
     <PageShell
+      topic="array"
       icon={<ArrayIcon />}
       title="Array"
-      description={
-        "A fixed-size, contiguous block of memory (Lecture 3). Every element lives right next to the previous one, so access by index is instant â€” but inserting or deleting in the middle means shifting everything after it."
-      }
+      description="A fixed-size, contiguous block of memory. Every element sits next to the previous one, so access by index is instant — but inserting or deleting in the middle means shifting everything after it."
       chips={
         <>
           <ComplexityPill label="O(1)" />
-          <span className="text-xs text-slate-500">access by index</span>
+          <span className="text-[11px] text-slate-500">access by index</span>
+          <span className="text-slate-700">·</span>
           <ComplexityPill label="O(n)" />
-          <span className="text-xs text-slate-500">insert / delete / search</span>
+          <span className="text-[11px] text-slate-500">insert · delete · search</span>
         </>
       }
-      codeTitle="Array operations â€” pseudocode (Lecture 3)"
-      code={CODE}
+      codeTitle="array.js — pseudocode"
+      code={ARRAY_CODE}
       activeLine={frame?.codeLine ?? -1}
       notes={
         <>
-          <NoteCard title="Static vs dynamic">
-            An array reserves all of its memory up front (<b>static</b>). When it is full, you cannot add more â€” try
-            inserting into a full array to see the error. Linked lists grow on demand (<b>dynamic</b>).
+          <NoteCard title="Static vs dynamic" icon={<Icon name="layers" size={12} />}>
+            An array reserves all of its memory up front (<b>static</b>). When capacity is reached you cannot add more —
+            try inserting into a full array to see the rejection. A linked list grows on demand.
           </NoteCard>
-          <NoteCard title="Memory layout">
-            Address of arr[i] = base + i أ— element size. That formula is what makes random access O(1).
+          <NoteCard title="Memory layout" icon={<Icon name="database" size={12} />}>
+            address(arr[i]) = base + i × element size. That single formula is what makes random access O(1).
           </NoteCard>
         </>
       }
     >
-      {/* operations toolbar */}
       <div className="glass rounded-2xl p-4 sm:p-5">
         <OpGroup>
-          {OPS.map(([id, label, icon, tone]) => (
-            <OpButton key={id} groupId="array-ops" active={op === id} tone={tone} icon={icon} onClick={() => setOp(id)}>
+          {OPS.map(([id, label, icon]) => (
+            <OpButton key={id} groupId="array-ops" active={op === id} icon={icon} onClick={() => setOp(id)}>
               {label}
             </OpButton>
           ))}
         </OpGroup>
-        <div className="mt-4 flex flex-wrap items-end gap-4">
+
+        <div className="mt-4 flex flex-wrap items-end gap-3">
           {showValueInput && (
             <Field label="Value">
-              <input className={inputCls} type="number" value={value} onChange={(e) => setValue(e.target.value)} />
+              <input className={inputCls} type="number" value={value} onChange={(event) => setValue(event.target.value)} />
             </Field>
           )}
-          {showPosInput && (
+          {showPositionInput && (
             <Field label="Position">
-              <input className={inputCls} type="number" value={pos} onChange={(e) => setPos(e.target.value)} />
+              <input className={inputCls} type="number" value={pos} onChange={(event) => setPos(event.target.value)} />
             </Field>
           )}
           {op === "stats" && (
             <Field label="Statistic">
-              <select
-                className={`${inputCls} w-28`}
-                value={stat}
-                onChange={(e) => setStat(e.target.value)}
-              >
+              <select className={`${inputCls} w-28`} value={stat} onChange={(event) => setStat(event.target.value)}>
                 <option value="max">Max</option>
                 <option value="min">Min</option>
                 <option value="sum">Sum</option>
               </select>
             </Field>
           )}
-          <RunButton onClick={run} label={`Run â€œ${OPS.find((o) => o[0] === op)[1]}â€‌`} />
-          <span className="ml-auto font-mono text-xs text-slate-500">
-            size = {view.size} آ· capacity = {CAPACITY}
-          </span>
+          {op === "merge" && (
+            <Field label="Second array">
+              <input className={`${inputCls} w-32`} value={second} onChange={(event) => setSecond(event.target.value)} />
+            </Field>
+          )}
+          <RunButton onClick={run} label={`Run ${OPS.find(([id]) => id === op)[1]}`} />
+          <div className="ml-auto flex items-center gap-3 pb-1">
+            <Stat label="size" value={view.size} />
+            <Stat label="capacity" value={ARRAY_CAPACITY} tone="text-slate-400" />
+          </div>
+        </div>
+
+        <div className="mt-4 border-t border-line pt-4">
+          <DataEditor
+            label="Your array (comma separated)"
+            value={draft}
+            onChange={setDraft}
+            onApply={onApplyDraft}
+            applyLabel="Load"
+            hint={`up to ${ARRAY_CAPACITY} whole numbers`}
+            inputClass="w-64"
+          />
         </div>
       </div>
 
-      {/* canvas */}
       <div className="glass rounded-2xl p-4 sm:p-6">
         <div className="overflow-x-auto pb-2">
-          <div className="flex min-w-max items-stretch gap-2 px-1 py-6">
+          <div className="flex min-w-max items-stretch gap-2 px-1 py-7">
             <AnimatePresence initial={false}>
               {view.cells.map((cell, i) => {
-                const role = hl[cell?.key ?? ""];
-                const empty = cell === null;
+                const role = cell ? highlights[cell.key] : null;
+                const shown = pointers.shiftTo === i || pointers.insertAt === i || pointers.deleteAt === i || pointers.probe === i || pointers.compare === i || pointers.mergeWrite === i;
+                const isSorted = aux.sorted?.includes(i);
                 return (
                   <motion.div
-                    key={cell?.key ?? `ghost-${i}`}
+                    key={cell?.key ?? `slot-${i}`}
                     layout
-                    initial={{ opacity: 0, scale: 0.5, y: -28 }}
-                    animate={{
-                      opacity: role === "danger" ? 0.25 : 1,
-                      scale: 1,
-                      y: 0,
-                      transition: { type: "spring", stiffness: 420, damping: 30 },
-                    }}
-                    exit={{ opacity: 0, scale: 0.4, y: 30, transition: { duration: 0.22 } }}
+                    initial={{ opacity: 0, scale: 0.7, y: -18 }}
+                    animate={{ opacity: role === "danger" ? 0.35 : 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.6 }}
+                    transition={{ type: "spring", stiffness: 420, damping: 30 }}
                     className="relative flex flex-col items-center"
                   >
-                    {/* pointer chips above */}
-                    <div className="absolute -top-6 flex h-5 items-center gap-1">
+                    <div className="absolute -top-6 flex h-5 items-center">
                       <AnimatePresence>
-                        {(ptr.probe === i || ptr.shiftTo === i || ptr.insertAt === i || ptr.deleteAt === i || ptr.compare === i || ptr.swap === i || ptr.mergeWrite === i) && (
+                        {shown && (
                           <motion.span
                             initial={{ opacity: 0, y: -6 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0 }}
                             className="rounded bg-brand-500 px-1.5 font-mono text-[10px] font-bold text-white"
                           >
-                            {ptr.probe === i ? "i" : ptr.compare === i ? "i,i+1" : ptr.swap === i ? "swap" : ptr.insertAt === i ? "new" : ptr.deleteAt === i ? "del" : ptr.mergeWrite === i ? "write" : "â†’"}
+                            {pointerLabel(pointers, i)}
                           </motion.span>
                         )}
                       </AnimatePresence>
                     </div>
 
-                    <motion.div
-                      animate={
-                        role
-                          ? {
-                              boxShadow:
-                                role === "target"
-                                  ? "0 0 0 2px rgba(52,211,153,0.9), 0 0 22px rgba(52,211,153,0.5)"
-                                  : role === "danger"
-                                  ? "0 0 0 2px rgba(248,113,113,0.9), 0 0 22px rgba(248,113,113,0.5)"
-                                  : role === "warn"
-                                  ? "0 0 0 2px rgba(251,191,36,0.9), 0 0 22px rgba(251,191,36,0.45)"
-                                  : "0 0 0 2px rgba(129,140,248,0.9), 0 0 22px rgba(99,102,241,0.55)",
-                            }
-                          : { boxShadow: "0 0 0 0px rgba(0,0,0,0)" }
-                      }
-                      transition={{ duration: 0.2 }}
-                      className={`flex h-14 w-14 items-center justify-center rounded-lg border font-mono text-sm font-bold sm:h-16 sm:w-16 ${
-                        empty
-                          ? "border-dashed border-slate-600/50 bg-ink-900/40 text-slate-600"
-                          : aux.sorted?.includes(i)
-                          ? "border-mint-300/40 bg-mint-400/10 text-mint-300"
-                          : "border-slate-500/40 bg-ink-800/80 text-slate-100"
-                      } ${aux.swapped === i ? "bg-flare-400/25" : ""}`}
+                    <div
+                      className={`flex h-14 w-14 items-center justify-center rounded-lg border font-mono text-sm font-bold transition-shadow duration-200 sm:h-16 sm:w-16 ${
+                        cell
+                          ? isSorted
+                            ? "border-mint-400/40 bg-mint-400/10 text-mint-300"
+                            : "border-line bg-ink-800 text-slate-100"
+                          : "border-dashed border-line bg-transparent text-slate-600"
+                      } ${role ? `cell-${role}` : ""} ${aux.swappedAt === i ? "bg-flare-400/25" : ""}`}
                     >
-                      {empty ? "آ·" : cell.value}
-                    </motion.div>
+                      {cell ? cell.value : "·"}
+                    </div>
 
                     <span className="mt-1.5 font-mono text-[10px] text-slate-500">{i}</span>
-                    <span className="font-mono text-[8.5px] text-slate-700">
-                      {empty ? "â€”" : "0x" + (BASE_ADDR + i * 4).toString(16).toUpperCase()}
+                    <span className="font-mono text-[8.5px] text-slate-600">
+                      {cell ? "0x" + (ARRAY_BASE_ADDRESS + i * ARRAY_ELEMENT_BYTES).toString(16).toUpperCase() : "—"}
                     </span>
                   </motion.div>
                 );
@@ -518,20 +273,18 @@ export default function ArrayPage() {
           </div>
         </div>
 
-        {/* aux readouts */}
-        <div className="mt-3 flex flex-wrap gap-4 border-t border-slate-700/30 pt-3 font-mono text-xs text-slate-400">
-          {aux.runningSum !== undefined && <span>sum = <span className="text-mint-300">{aux.runningSum}</span></span>}
-          {aux.best !== undefined && (
-            <span>
-              {op === "stats" ? stat : "best"} = <span className="text-mint-300">{aux.best}</span>
-            </span>
-          )}
+        <div className="mt-3 flex min-h-[24px] flex-wrap items-center gap-4 border-t border-line pt-3">
+          {aux.runningSum !== undefined && <Stat label="sum" value={aux.runningSum} tone="text-mint-300" />}
+          {aux.best !== undefined && <Stat label={op === "stats" ? stat : "best"} value={aux.best} tone="text-mint-300" />}
+          {aux.comparisons !== undefined && <Stat label="comparisons" value={aux.comparisons} tone="text-brand-300" />}
           {aux.second && (
-            <span className="flex items-center gap-2">
-              second array:
+            <span className="flex items-center gap-2 font-mono text-xs text-slate-500">
+              second:
               <span className="flex gap-1">
-                {aux.second.map((c) => (
-                  <span key={c.key} className="rounded bg-ink-800 px-1.5 py-0.5 text-slate-200">{c.value}</span>
+                {aux.second.map((v, i) => (
+                  <span key={i} className="rounded bg-ink-800 px-1.5 py-0.5 text-slate-200">
+                    {v}
+                  </span>
                 ))}
               </span>
             </span>
@@ -539,10 +292,20 @@ export default function ArrayPage() {
         </div>
       </div>
 
-      <Narration message={frame?.message} error={frame?.error} done={stepper.atEnd && !frame?.error} />
+      <Narration message={formError ?? frame?.message} error={Boolean(formError) || Boolean(frame?.error)} done={stepper.atEnd && !frame?.error} />
       <Controls stepper={stepper} />
     </PageShell>
   );
+}
+
+function pointerLabel(pointers, index) {
+  if (pointers.insertAt === index) return "new";
+  if (pointers.deleteAt === index) return "del";
+  if (pointers.mergeWrite === index) return "write";
+  if (pointers.compare === index) return "i, i+1";
+  if (pointers.shiftTo === index) return "→";
+  if (pointers.probe === index) return "i";
+  return "";
 }
 
 function ArrayIcon() {
