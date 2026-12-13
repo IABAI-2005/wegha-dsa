@@ -113,8 +113,8 @@ export default function Layout({ nav, page, go, theme, onToggleTheme, children }
         <footer className="border-t border-line px-4 py-6 sm:px-6">
           <div className="mx-auto flex max-w-[1180px] flex-col items-center justify-between gap-2 text-center sm:flex-row sm:text-left">
             <p className="text-[11px] text-slate-500">
-              DSA Lab — built for <span className="text-slate-400">CSC313 Data Structures</span> · Faculty of Artificial
-              Intelligence, Delta University for Science &amp; Technology
+              © 2026 <span className="text-slate-400">WEGHA DSA</span> · All rights reserved — built for CSC313 Data
+              Structures, Faculty of Artificial Intelligence, Delta University for Science &amp; Technology
             </p>
             <a
               href="https://github.com/IABAI-2005"
@@ -139,7 +139,7 @@ function findTitle(nav, page) {
       if (child) return `${item.label} · ${child.label}`;
     }
   }
-  return "DSA Lab";
+  return "WEGHA DSA";
 }
 
 function SidebarContent({ nav, page, go, collapsed, theme, onToggleTheme }) {
@@ -155,13 +155,13 @@ function SidebarContent({ nav, page, go, collapsed, theme, onToggleTheme }) {
         onClick={() => go("home")}
         className={`flex items-center gap-2.5 px-4 py-5 text-left ${collapsed ? "justify-center px-2" : ""}`}
       >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-flare-400 font-mono text-[13px] font-bold text-white shadow-[0_6px_18px_-6px_rgba(99,102,241,0.7)]">
-          DS
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-flare-400 font-mono text-[12px] font-bold text-white shadow-[0_6px_18px_-6px_rgba(99,102,241,0.7)]">
+          WD
         </span>
         {!collapsed && (
           <span className="leading-tight">
-            <span className="block text-[14px] font-bold text-fg">DSA Lab</span>
-            <span className="block font-mono text-[9px] tracking-[0.14em] text-slate-500 uppercase">Interactive lab</span>
+            <span className="block text-[14px] font-bold text-fg">WEGHA DSA</span>
+            <span className="block font-mono text-[9px] tracking-[0.14em] text-slate-500 uppercase">Data Structures Lab</span>
           </span>
         )}
       </button>

@@ -1,4 +1,4 @@
-# DSA Lab — Data Structures Visualizer
+# WEGHA DSA — Data Structures Visualizer
 
 An interactive, animated web application that brings the **CSC313 Data Structures** course to life. Every structure
 from the lectures is implemented as a live visualizer: pick an operation, enter your own data, press Run, and watch
@@ -93,7 +93,7 @@ npm run test:algo # algorithm + simulator unit tests (Node's built-in test runne
 
 ## Live demo
 
-Deployed on GitHub Pages: https://iabai-2005.github.io/data-structures-visualizer/
+Deployed on GitHub Pages: https://iabai-2005.github.io/wegha-dsa/
 
 ## Course coverage
 
@@ -104,4 +104,6 @@ FIFO queue with `front`/`rear` — including the reverse-a-string and merge-two-
 
 ---
 
-Crafted by [IABAI-2005](https://github.com/IABAI-2005) — CSC313 Data Structures
+© 2026 **WEGHA DSA** — Ismail Ahmed ([IABAI-2005](https://github.com/IABAI-2005)). All rights reserved.
+
+Released under the [MIT License](LICENSE).
